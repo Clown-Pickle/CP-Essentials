@@ -4,7 +4,6 @@ import com.cpassistant.jail.CPJailMod;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -33,116 +32,58 @@ public class HomeGUI {
     private static final int SIZE = 27;
     private static final int MAX_HOMES = 25;
 
-    // =====================================
-    // OPEN HOME GUI
-    // =====================================
-
     public static void open(ServerPlayer player) {
 
         if (isJailed(player)) {
-
             player.sendSystemMessage(
-                    Component.literal(
-                            "You cannot use homes while jailed."
-                    )
+                    Component.literal("You cannot use homes while jailed.")
             );
-
             return;
         }
 
         Map<String, HomeManager.Home> homes =
-                HomeManager.getHomes(
-                        player.getUUID()
-                );
+                HomeManager.getHomes(player.getUUID());
 
-        List<String> names =
-                new ArrayList<>(
-                        homes.keySet()
-                );
+        List<String> names = new ArrayList<>(homes.keySet());
 
-        SimpleContainer container =
-                new SimpleContainer(SIZE);
+        SimpleContainer container = new SimpleContainer(SIZE);
 
-        // =====================================
-        // DISPLAY SAVED HOMES
-        // =====================================
-
-        for (int i = 0;
-             i < names.size() && i < MAX_HOMES;
-             i++) {
+        for (int i = 0; i < names.size() && i < MAX_HOMES; i++) {
 
             String name = names.get(i);
+            HomeManager.Home home = homes.get(name);
 
-            HomeManager.Home home =
-                    homes.get(name);
+            if (home == null) continue;
 
-            if (home == null) {
-                continue;
-            }
-
-            Item item = resolveIcon(
-                    home.getIcon()
+            ItemStack stack = new ItemStack(
+                    resolveIcon(home.getIcon())
             );
-
-            ItemStack stack =
-                    new ItemStack(item);
 
             stack.set(
                     DataComponents.CUSTOM_NAME,
-                    Component.literal(
-                            name
-                    )
+                    Component.literal(name)
             );
 
-            container.setItem(
-                    i,
-                    stack
-            );
+            container.setItem(i, stack);
         }
 
-        // =====================================
-        // INFORMATION ITEM
-        // =====================================
+        ItemStack info = new ItemStack(Items.BOOK);
 
-        ItemStack information =
-                new ItemStack(Items.BOOK);
-
-        information.set(
+        info.set(
                 DataComponents.CUSTOM_NAME,
-                Component.literal(
-                        "Saved Homes: "
-                                + homes.size()
-                                + "/25"
-                )
+                Component.literal("Homes: " + homes.size() + "/25")
         );
 
-        container.setItem(
-                25,
-                information
-        );
+        container.setItem(25, info);
 
-        // =====================================
-        // CLOSE BUTTON
-        // =====================================
-
-        ItemStack close =
-                new ItemStack(Items.BARRIER);
+        ItemStack close = new ItemStack(Items.BARRIER);
 
         close.set(
                 DataComponents.CUSTOM_NAME,
-                Component.literal(
-                        "Close Menu"
-                )
+                Component.literal("Close Menu")
         );
 
-        container.setItem(
-                26,
-                close
-        );
-
-        // =====================================
-        // OPEN INVENTORY
-        // =====================================
+        container.setItem(26, close);
 
         player.openMenu(
                 new SimpleMenuProvider(
@@ -150,79 +91,44 @@ public class HomeGUI {
                                 new HomesMenu(
                                         id,
                                         inventory,
-                                        container
+                                        container,
+                                        names
                                 ),
-
-                        Component.literal(
-                                "CP Essentials | Homes"
-                        )
+                        Component.literal("CP Essentials | Homes")
                 )
         );
     }
 
-    // =====================================
-    // RESOLVE CUSTOM HOME ICON
-    // =====================================
-
-    private static Item resolveIcon(
-            String icon
-    ) {
+    private static Item resolveIcon(String icon) {
 
         try {
+            Identifier id = Identifier.parse(icon);
 
-            if (icon != null && !icon.isBlank()) {
-
-                Identifier id =
-                        Identifier.parse(icon);
-
-                if (BuiltInRegistries.ITEM.containsKey(id)) {
-
-                    return BuiltInRegistries.ITEM.getValue(id);
-                }
+            if (BuiltInRegistries.ITEM.containsKey(id)) {
+                return BuiltInRegistries.ITEM.getValue(id);
             }
+        } catch (Exception ignored) {}
 
-        } catch (Exception exception) {
-
-            System.err.println(
-                    "[CP Essentials] Invalid home icon: "
-                            + icon
-            );
-        }
-
-        // Default icon
         return BuiltInRegistries.ITEM.getValue(
-                Identifier.parse(
-                        "minecraft:red_bed"
-                )
+                Identifier.parse("minecraft:red_bed")
         );
     }
 
-    // =====================================
-    // CHECK JAIL STATUS
-    // =====================================
+    private static boolean isJailed(ServerPlayer player) {
 
-    private static boolean isJailed(
-            ServerPlayer player
-    ) {
-
-        return CPJailMod.getSentence(
-                player.getUUID()
-        ) != null
-                && CPJailMod.remainingSeconds(
-                        player.getUUID()
-                ) > 0;
+        return CPJailMod.getSentence(player.getUUID()) != null
+                && CPJailMod.remainingSeconds(player.getUUID()) > 0;
     }
 
-    // =====================================
-    // HOME INVENTORY MENU
-    // =====================================
-
     private static class HomesMenu extends ChestMenu {
+
+        private final List<String> homeNames;
 
         public HomesMenu(
                 int id,
                 Inventory inventory,
-                Container container
+                Container container,
+                List<String> homeNames
         ) {
 
             super(
@@ -232,22 +138,59 @@ public class HomeGUI {
                     container,
                     3
             );
+
+            this.homeNames = homeNames;
         }
 
-        // Disable shift-click transfers.
         @Override
-        public ItemStack quickMoveStack(
-                Player player,
-                int index
-        ) {
+        public boolean stillValid(Player player) {
+            return true;
+        }
 
+        @Override
+        public ItemStack quickMoveStack(Player player, int index) {
             return ItemStack.EMPTY;
         }
 
+        /*
+         * Handle slot interactions.
+         *
+         * Returning false prevents Minecraft from
+         * transferring the displayed item.
+         */
         @Override
-        public boolean stillValid(
-                Player player
-        ) {
+        public boolean clickMenuButton(Player player, int id) {
+
+            if (!(player instanceof ServerPlayer serverPlayer)) {
+                return false;
+            }
+
+            if (id == 26) {
+                serverPlayer.closeContainer();
+                return true;
+            }
+
+            if (id == 25) {
+                return true;
+            }
+
+            if (id < 0 || id >= homeNames.size()) {
+                return false;
+            }
+
+            if (isJailed(serverPlayer)) {
+                serverPlayer.closeContainer();
+                return true;
+            }
+
+            String homeName = homeNames.get(id);
+
+            serverPlayer.closeContainer();
+
+            HomeCommands.teleportHome(
+                    serverPlayer,
+                    homeName
+            );
 
             return true;
         }
