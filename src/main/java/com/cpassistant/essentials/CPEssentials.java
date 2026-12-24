@@ -18,7 +18,7 @@ public class CPEssentials implements ModInitializer {
         RTPCommands.register();
 
         System.out.println(
-                "[CP Essentials] Homes, TPA and RTP initialized!"
+                "[CP Essentials] Initialized successfully!"
         );
     }
 }

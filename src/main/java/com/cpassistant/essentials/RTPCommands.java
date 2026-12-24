@@ -5,32 +5,33 @@ import com.cpassistant.jail.CPJailMod;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 
 import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class RTPCommands {
 
-    private static final long COOLDOWN_MS = 300000L;
+    private static final long COOLDOWN = 300000L;
 
-    private static final int MIN_DISTANCE = 1000;
-    private static final int MAX_DISTANCE = 10000;
+    private static final int MIN_DISTANCE = 500;
+    private static final int MAX_DISTANCE = 5000;
+
     private static final int MAX_ATTEMPTS = 30;
 
-    private static final Map<UUID, Long> COOLDOWNS =
+    private static final Map<UUID, Long> cooldowns =
             new HashMap<>();
-
-    private static final Random RANDOM = new Random();
 
     public static void register() {
 
@@ -42,59 +43,90 @@ public class RTPCommands {
                                     .executes(ctx -> {
 
                                         ServerPlayer player =
-                                                ctx.getSource().getPlayerOrException();
+                                                ctx.getSource()
+                                                        .getPlayerOrException();
 
                                         if (isJailed(player)) {
+
                                             player.sendSystemMessage(
                                                     Component.literal(
                                                             "You cannot RTP while jailed."
                                                     )
                                             );
+
                                             return 0;
                                         }
 
                                         long now = System.currentTimeMillis();
 
-                                        long lastUse = COOLDOWNS.getOrDefault(
-                                                player.getUUID(), 0L
+                                        long last = cooldowns.getOrDefault(
+                                                player.getUUID(),
+                                                0L
                                         );
 
-                                        long remaining =
-                                                COOLDOWN_MS - (now - lastUse);
+                                        if (last > 0 && now - last < COOLDOWN) {
 
-                                        if (remaining > 0) {
+                                            long seconds =
+                                                    (COOLDOWN - (now - last) + 999)
+                                                            / 1000;
+
                                             player.sendSystemMessage(
                                                     Component.literal(
                                                             "RTP cooldown: "
-                                                                    + (remaining / 1000)
-                                                                    + " seconds remaining."
+                                                                    + seconds
+                                                                    + " seconds."
                                                     )
                                             );
+
                                             return 0;
                                         }
 
                                         ServerLevel world =
-                                                ctx.getSource().getServer().overworld();
+                                                ctx.getSource()
+                                                        .getServer()
+                                                        .overworld();
+
+                                        int originX =
+                                                player.getBlockX();
+
+                                        int originZ =
+                                                player.getBlockZ();
+
+                                        ThreadLocalRandom random =
+                                                ThreadLocalRandom.current();
 
                                         for (int attempt = 0;
                                              attempt < MAX_ATTEMPTS;
                                              attempt++) {
 
+                                            double angle =
+                                                    random.nextDouble()
+                                                            * Math.PI * 2;
+
                                             int distance =
-                                                    MIN_DISTANCE + RANDOM.nextInt(
-                                                            MAX_DISTANCE - MIN_DISTANCE + 1
+                                                    random.nextInt(
+                                                            MIN_DISTANCE,
+                                                            MAX_DISTANCE + 1
                                                     );
 
-                                            double angle =
-                                                    RANDOM.nextDouble() * Math.PI * 2;
-
-                                            int x = (int) Math.round(
+                                            int x = originX + (int) Math.round(
                                                     Math.cos(angle) * distance
                                             );
 
-                                            int z = (int) Math.round(
+                                            int z = originZ + (int) Math.round(
                                                     Math.sin(angle) * distance
                                             );
+
+                                            BlockPos column =
+                                                    new BlockPos(x, 64, z);
+
+                                            if (!world.getWorldBorder()
+                                                    .isWithinBounds(column)) {
+                                                continue;
+                                            }
+
+                                            // Load the destination chunk.
+                                            world.getChunk(x >> 4, z >> 4);
 
                                             int y = world.getHeight(
                                                     Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
@@ -102,35 +134,68 @@ public class RTPCommands {
                                                     z
                                             );
 
-                                            BlockPos ground =
-                                                    new BlockPos(x, y - 1, z);
-
-                                            if (world.getBlockState(ground)
-                                                    .is(Blocks.LAVA)) {
+                                            if (y <= world.getMinY() + 1) {
                                                 continue;
                                             }
 
-                                            if (world.getBlockState(ground)
-                                                    .is(Blocks.WATER)) {
-                                                continue;
-                                            }
-
-                                            if (!world.getBlockState(ground)
-                                                    .isCollisionShapeFullBlock(
-                                                            world,
-                                                            ground
-                                                    )) {
+                                            if (y >= world.getMaxY() - 2) {
                                                 continue;
                                             }
 
                                             BlockPos feet =
                                                     new BlockPos(x, y, z);
 
+                                            BlockPos ground =
+                                                    feet.below();
+
                                             BlockPos head =
                                                     feet.above();
 
-                                            if (!world.getBlockState(feet).isAir()
-                                                    || !world.getBlockState(head).isAir()) {
+                                            BlockState groundState =
+                                                    world.getBlockState(ground);
+
+                                            BlockState feetState =
+                                                    world.getBlockState(feet);
+
+                                            BlockState headState =
+                                                    world.getBlockState(head);
+
+                                            if (groundState.isAir()) {
+                                                continue;
+                                            }
+
+                                            if (!groundState.getFluidState()
+                                                    .isEmpty()) {
+                                                continue;
+                                            }
+
+                                            if (groundState.is(Blocks.MAGMA_BLOCK)
+                                                    || groundState.is(Blocks.CACTUS)
+                                                    || groundState.is(Blocks.CAMPFIRE)
+                                                    || groundState.is(Blocks.SOUL_CAMPFIRE)
+                                                    || groundState.is(Blocks.POWDER_SNOW)) {
+                                                continue;
+                                            }
+
+                                            if (groundState.getCollisionShape(
+                                                    world,
+                                                    ground
+                                            ).isEmpty()) {
+                                                continue;
+                                            }
+
+                                            if (!feetState.isAir()
+                                                    || !headState.isAir()) {
+                                                continue;
+                                            }
+
+                                            if (!world.getFluidState(feet)
+                                                    .isEmpty()) {
+                                                continue;
+                                            }
+
+                                            if (!world.getFluidState(head)
+                                                    .isEmpty()) {
                                                 continue;
                                             }
 
@@ -145,15 +210,15 @@ public class RTPCommands {
                                                     false
                                             );
 
-                                            COOLDOWNS.put(
+                                            cooldowns.put(
                                                     player.getUUID(),
                                                     now
                                             );
 
                                             player.sendSystemMessage(
                                                     Component.literal(
-                                                            "Random teleport successful! "
-                                                                    + "X: " + x
+                                                            "Random teleport successful!"
+                                                                    + " X: " + x
                                                                     + " Y: " + y
                                                                     + " Z: " + z
                                                     )
@@ -164,7 +229,8 @@ public class RTPCommands {
 
                                         player.sendSystemMessage(
                                                 Component.literal(
-                                                        "Could not find a safe location. Try again."
+                                                        "Could not find a safe location. "
+                                                                + "Try again."
                                                 )
                                         );
 
@@ -176,7 +242,10 @@ public class RTPCommands {
     }
 
     private static boolean isJailed(ServerPlayer player) {
+
         return CPJailMod.getSentence(player.getUUID()) != null
-                && CPJailMod.remainingSeconds(player.getUUID()) > 0;
+                && CPJailMod.remainingSeconds(
+                        player.getUUID()
+                ) > 0;
     }
 }

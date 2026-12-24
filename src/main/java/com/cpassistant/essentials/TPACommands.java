@@ -113,43 +113,28 @@ public class TPACommands {
                                                 )
                                         );
 
-                                        target.sendSystemMessage(
-                                                Component.literal(
-                                                        sender.getName().getString()
-                                                                + " wants to teleport to you."
-                                                )
-                                        );
+                                       Component acceptButton = Component.literal("[ACCEPT]")
+        .withStyle(style -> style
+                .withColor(0x55FF55)
+                .withClickEvent(
+                        new ClickEvent.RunCommand("/tpaccept")
+                )
+        );
 
-                                        target.sendSystemMessage(
-                                                Component.literal("[ACCEPT]")
-                                                        .withStyle(style ->
-                                                                style.withColor(0x55FF55)
-                                                                        .withClickEvent(
-                                                                                new ClickEvent.RunCommand(
-                                                                                        "/tpaccept"
-                                                                                )
-                                                                        )
-                                                                        .withHoverEvent(
-                                                                                new HoverEvent.ShowText(
-                                                                                        Component.literal(
-                                                                                                "Accept request"
-                                                                                        )
-                                                                                )
-                                                        )
-                                                        .append(Component.literal("  "))
-                                                        .append(
-                                                                Component.literal("[DECLINE]")
-                                                                        .withStyle(style ->
-                                                                                style.withColor(0xFF5555)
-                                                                                        .withClickEvent(
-                                                                                                new ClickEvent.RunCommand(
-                                                                                                        "/tpdecline"
-                                                                                                )
-                                                                                        )
-                                                                        )
-                                                        )
-                                        );
+Component declineButton = Component.literal("[DECLINE]")
+        .withStyle(style -> style
+                .withColor(0xFF5555)
+                .withClickEvent(
+                        new ClickEvent.RunCommand("/tpdecline")
+                )
+        );
 
+target.sendSystemMessage(
+        Component.literal("")
+                .append(acceptButton)
+                .append(Component.literal("  "))
+                .append(declineButton)
+);
                                         return 1;
                                     }))
                     );

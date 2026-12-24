@@ -285,10 +285,10 @@ public class HomeCommands {
         return 0;
     }
 
-    private static int teleportHome(
-            ServerPlayer player,
-            String name
-    ) {
+    public static int teleportHome(
+        ServerPlayer player,
+        String name
+) {
 
         HomeManager.Home home =
                 HomeManager.getHome(
@@ -307,7 +307,7 @@ public class HomeCommands {
             return 0;
         }
 
-        var server = player.getServer();
+        var server = player.level().getServer();
 
         if (server == null) {
             return 0;
