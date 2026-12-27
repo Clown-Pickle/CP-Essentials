@@ -6,7 +6,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-
 import net.minecraft.server.level.ServerPlayer;
 
 import net.minecraft.world.Container;
@@ -18,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.ContainerInput;
 
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -32,11 +32,17 @@ public class HomeGUI {
     private static final int SIZE = 27;
     private static final int MAX_HOMES = 25;
 
+    // =====================================
+    // OPEN HOME GUI
+    // =====================================
+
     public static void open(ServerPlayer player) {
 
         if (isJailed(player)) {
             player.sendSystemMessage(
-                    Component.literal("You cannot use homes while jailed.")
+                    Component.literal(
+                            "You cannot use homes while jailed."
+                    )
             );
             return;
         }
@@ -44,11 +50,16 @@ public class HomeGUI {
         Map<String, HomeManager.Home> homes =
                 HomeManager.getHomes(player.getUUID());
 
-        List<String> names = new ArrayList<>(homes.keySet());
+        List<String> names =
+                new ArrayList<>(homes.keySet());
 
-        SimpleContainer container = new SimpleContainer(SIZE);
+        SimpleContainer container =
+                new SimpleContainer(SIZE);
 
-        for (int i = 0; i < names.size() && i < MAX_HOMES; i++) {
+        // Display homes
+        for (int i = 0;
+             i < names.size() && i < MAX_HOMES;
+             i++) {
 
             String name = names.get(i);
             HomeManager.Home home = homes.get(name);
@@ -67,16 +78,24 @@ public class HomeGUI {
             container.setItem(i, stack);
         }
 
-        ItemStack info = new ItemStack(Items.BOOK);
+        // Home counter
+        ItemStack information =
+                new ItemStack(Items.BOOK);
 
-        info.set(
+        information.set(
                 DataComponents.CUSTOM_NAME,
-                Component.literal("Homes: " + homes.size() + "/25")
+                Component.literal(
+                        "Saved Homes: "
+                                + homes.size()
+                                + "/25"
+                )
         );
 
-        container.setItem(25, info);
+        container.setItem(25, information);
 
-        ItemStack close = new ItemStack(Items.BARRIER);
+        // Close button
+        ItemStack close =
+                new ItemStack(Items.BARRIER);
 
         close.set(
                 DataComponents.CUSTOM_NAME,
@@ -99,26 +118,50 @@ public class HomeGUI {
         );
     }
 
+    // =====================================
+    // CUSTOM ICONS
+    // =====================================
+
     private static Item resolveIcon(String icon) {
 
         try {
-            Identifier id = Identifier.parse(icon);
+            if (icon != null && !icon.isBlank()) {
 
-            if (BuiltInRegistries.ITEM.containsKey(id)) {
-                return BuiltInRegistries.ITEM.getValue(id);
+                Identifier id = Identifier.parse(icon);
+
+                if (BuiltInRegistries.ITEM.containsKey(id)) {
+                    return BuiltInRegistries.ITEM.getValue(id);
+                }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception exception) {
+
+            System.err.println(
+                    "[CP Essentials] Invalid home icon: " + icon
+            );
+        }
 
         return BuiltInRegistries.ITEM.getValue(
                 Identifier.parse("minecraft:red_bed")
         );
     }
 
+    // =====================================
+    // JAIL RESTRICTIONS
+    // =====================================
+
     private static boolean isJailed(ServerPlayer player) {
 
-        return CPJailMod.getSentence(player.getUUID()) != null
-                && CPJailMod.remainingSeconds(player.getUUID()) > 0;
+        return CPJailMod.getSentence(
+                player.getUUID()
+        ) != null
+                && CPJailMod.remainingSeconds(
+                        player.getUUID()
+                ) > 0;
     }
+
+    // =====================================
+    // PROTECTED HOME MENU
+    // =====================================
 
     private static class HomesMenu extends ChestMenu {
 
@@ -139,7 +182,8 @@ public class HomeGUI {
                     3
             );
 
-            this.homeNames = homeNames;
+            this.homeNames =
+                    new ArrayList<>(homeNames);
         }
 
         @Override
@@ -147,52 +191,91 @@ public class HomeGUI {
             return true;
         }
 
+        // Prevent shift-click item transfers
         @Override
-        public ItemStack quickMoveStack(Player player, int index) {
+        public ItemStack quickMoveStack(
+                Player player,
+                int index
+        ) {
             return ItemStack.EMPTY;
         }
 
-        /*
-         * Handle slot interactions.
-         *
-         * Returning false prevents Minecraft from
-         * transferring the displayed item.
-         */
+        // =====================================
+        // HANDLE INVENTORY CLICKS
+        // =====================================
+
         @Override
-        public boolean clickMenuButton(Player player, int id) {
+        public void clicked(
+                int slotId,
+                int button,
+                ContainerInput input,
+                Player player
+        ) {
 
             if (!(player instanceof ServerPlayer serverPlayer)) {
-                return false;
+                return;
             }
 
-            if (id == 26) {
+            // Block clicks outside the GUI
+            if (slotId < 0) {
+                return;
+            }
+
+            // Close button
+            if (slotId == 26) {
                 serverPlayer.closeContainer();
-                return true;
+                return;
             }
 
-            if (id == 25) {
-                return true;
+            // Information button
+            if (slotId == 25) {
+                return;
             }
 
-            if (id < 0 || id >= homeNames.size()) {
-                return false;
+            // Home icons
+            if (slotId >= 0
+                    && slotId < homeNames.size()
+                    && slotId < MAX_HOMES) {
+
+                if (isJailed(serverPlayer)) {
+                    serverPlayer.closeContainer();
+                    return;
+                }
+
+                String homeName =
+                        homeNames.get(slotId);
+
+                // Left-click: teleport
+                if (button == 0) {
+
+                    serverPlayer.closeContainer();
+
+                    HomeCommands.teleportHome(
+                            serverPlayer,
+                            homeName
+                    );
+
+                    return;
+                }
+
+                // Right-click: icon instructions
+                if (button == 1) {
+
+                    serverPlayer.sendSystemMessage(
+                            Component.literal(
+                                    "Change this home's icon using: "
+                                            + "/homeicon "
+                                            + homeName
+                                            + " minecraft:anvil"
+                            )
+                    );
+
+                    return;
+                }
             }
 
-            if (isJailed(serverPlayer)) {
-                serverPlayer.closeContainer();
-                return true;
-            }
-
-            String homeName = homeNames.get(id);
-
-            serverPlayer.closeContainer();
-
-            HomeCommands.teleportHome(
-                    serverPlayer,
-                    homeName
-            );
-
-            return true;
+            // Do not call super.clicked().
+            // This blocks normal inventory transfers.
         }
     }
 }
