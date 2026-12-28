@@ -265,6 +265,7 @@ public class TPACommands {
  
                                         ServerLevel destination =
                                                 (ServerLevel) target.level();
+                                                BackManager.remember(sender);
  
                                         sender.teleportTo(
                                                 destination,

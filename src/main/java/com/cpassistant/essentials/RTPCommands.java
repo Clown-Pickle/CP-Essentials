@@ -198,6 +198,7 @@ public class RTPCommands {
                                                     .isEmpty()) {
                                                 continue;
                                             }
+                                            BackManager.remember(player);
 
                                             player.teleportTo(
                                                     world,

@@ -345,7 +345,7 @@ public class HomeCommands {
 
             return 0;
         }
-
+BackManager.remember(player);
         player.teleportTo(
                 level,
                 home.x,

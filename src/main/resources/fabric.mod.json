@@ -1,20 +1,29 @@
 {
   "schemaVersion": 1,
   "id": "cpessentials",
-  "version": "2.0.0",
+  "version": "2.5.0",
   "name": "CP Essentials",
-  "description": "Homes, teleportation, jail management, LuckPerms, and Discord account linking.",
-  "environment": "server",
+  "description": "An all-in-one Minecraft essentials mod featuring homes, teleportation, backpacks, jail management, LuckPerms integration, and Discord account linking.",
+  "authors": [
+    "Roman"
+  ],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "environment": "*",
   "entrypoints": {
     "main": [
       "com.cpassistant.essentials.CPEssentials",
       "com.cpassistant.jail.CPJailMod"
+    ],
+    "client": [
+      "com.cpassistant.client.CPEssentialsClient"
     ]
   },
   "depends": {
-    "fabricloader": ">=0.19.5",
-    "minecraft": "26.3",
-    "java": ">=25",
-    "fabric-api": "*"
-  }
+  "fabricloader": ">=0.19.5",
+  "minecraft": "26.3",
+  "java": ">=25",
+  "fabric-api": "*",
+  "luckperms": "*"
+}
 }
