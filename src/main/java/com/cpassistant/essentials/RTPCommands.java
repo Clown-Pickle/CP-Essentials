@@ -23,7 +23,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class RTPCommands {
 
-    private static final long COOLDOWN = 300000L;
+    private static final long COOLDOWN = 50L;
 
     private static final int MIN_DISTANCE = 500;
     private static final int MAX_DISTANCE = 5000;
