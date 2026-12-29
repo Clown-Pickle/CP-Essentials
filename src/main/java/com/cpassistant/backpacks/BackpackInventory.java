@@ -67,4 +67,4 @@ public class BackpackInventory extends SimpleContainer {
     public String getBackpackId() {
         return backpackId;
     }
-}
+}A
