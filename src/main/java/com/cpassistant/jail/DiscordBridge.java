@@ -1,4 +1,5 @@
 package com.cpassistant.jail;
+import com.cpassistant.integration.BanHammerIntegration;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -32,6 +33,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+
 
 public class DiscordBridge {
 
@@ -312,6 +314,23 @@ public class DiscordBridge {
     // =====================================
 
     private static JsonObject process(JsonObject request) {
+        Object a = request.get("action");
+        if ("banhammer_poll".equals(a.toString())) {
+
+    JsonObject event =
+            BanHammerIntegration.pollEvent();
+
+    JsonObject result = success();
+
+    if (event == null) {
+        result.addProperty("hasEvent", false);
+    } else {
+        result.addProperty("hasEvent", true);
+        result.add("event", event);
+    }
+
+    return result;
+}
 
         String action = string(request, "action");
         String discordId = string(request, "discordId");

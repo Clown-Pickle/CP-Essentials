@@ -2,13 +2,19 @@ package com.cpassistant.backpacks;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.google.gson.reflect.TypeToken;
+import com.mojang.serialization.JsonOps;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.ItemStack;
 
+import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -17,30 +23,27 @@ import java.util.Map;
 public final class BackpackStorage {
 
     private static final Gson GSON =
-            new GsonBuilder()
-                    .setPrettyPrinting()
-                    .create();
+            new GsonBuilder().setPrettyPrinting().create();
 
     private static final Path FILE =
             FabricLoader.getInstance()
                     .getConfigDir()
                     .resolve("cpessentials-backpacks.json");
 
-    private static Map<String, SavedBackpack> backpacks =
+    private static final Map<String, SavedBackpack> BACKPACKS =
             new HashMap<>();
 
     public static class SavedBackpack {
 
         public String tier = "basic";
 
-        public List<String> upgrades =
-                new ArrayList<>();
+        public List<String> upgrades = new ArrayList<>();
 
         public String fluid = "";
 
         public int fluidAmount = 0;
 
-        public SavedBackpack() {}
+        public List<String> items = new ArrayList<>();
     }
 
     private BackpackStorage() {}
@@ -53,10 +56,9 @@ public final class BackpackStorage {
 
         try {
 
-            java.lang.reflect.Type type =
-                    new com.google.gson.reflect.TypeToken<
-                            Map<String, SavedBackpack>
-                    >() {}.getType();
+            Type type = new TypeToken<
+                    Map<String, SavedBackpack>
+            >() {}.getType();
 
             Map<String, SavedBackpack> loaded =
                     GSON.fromJson(
@@ -64,12 +66,36 @@ public final class BackpackStorage {
                             type
                     );
 
-            if (loaded != null) {
-                backpacks = loaded;
+            if (loaded == null) {
+                return;
+            }
+
+            BACKPACKS.clear();
+
+            for (Map.Entry<String, SavedBackpack> entry :
+                    loaded.entrySet()) {
+
+                SavedBackpack backpack = entry.getValue();
+
+                if (backpack == null) {
+                    continue;
+                }
+
+                if (backpack.items == null) {
+                    backpack.items = new ArrayList<>();
+                }
+
+                if (backpack.upgrades == null) {
+                    backpack.upgrades = new ArrayList<>();
+                }
+
+                BACKPACKS.put(entry.getKey(), backpack);
             }
 
             System.out.println(
-                    "[CP Essentials] Backpack data loaded."
+                    "[CP Essentials] Loaded "
+                            + BACKPACKS.size()
+                            + " backpacks."
             );
 
         } catch (Exception e) {
@@ -84,9 +110,7 @@ public final class BackpackStorage {
 
         try {
 
-            Files.createDirectories(
-                    FILE.getParent()
-            );
+            Files.createDirectories(FILE.getParent());
 
             Path temporary =
                     FILE.resolveSibling(
@@ -95,14 +119,26 @@ public final class BackpackStorage {
 
             Files.writeString(
                     temporary,
-                    GSON.toJson(backpacks)
+                    GSON.toJson(BACKPACKS)
             );
 
-            Files.move(
-                    temporary,
-                    FILE,
-                    StandardCopyOption.REPLACE_EXISTING
-            );
+            try {
+
+                Files.move(
+                        temporary,
+                        FILE,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                );
+
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+
+                Files.move(
+                        temporary,
+                        FILE,
+                        StandardCopyOption.REPLACE_EXISTING
+                );
+            }
 
         } catch (Exception e) {
 
@@ -116,14 +152,155 @@ public final class BackpackStorage {
 
         if (backpackId == null || backpackId.isBlank()) {
             throw new IllegalArgumentException(
-                    "Backpack ID cannot be empty."
+                    "Invalid backpack ID."
             );
         }
 
-        return backpacks.computeIfAbsent(
+        return BACKPACKS.computeIfAbsent(
                 backpackId,
-                key -> new SavedBackpack()
+                ignored -> new SavedBackpack()
         );
+    }
+
+    public static ItemStack[] loadInventory(
+            String backpackId,
+            int size,
+            HolderLookup.Provider registries
+    ) {
+
+        SavedBackpack backpack = get(backpackId);
+
+        ItemStack[] result = new ItemStack[size];
+
+        for (int i = 0; i < size; i++) {
+            result[i] = ItemStack.EMPTY;
+        }
+
+        for (int i = 0;
+             i < backpack.items.size() && i < size;
+             i++) {
+
+            String saved = backpack.items.get(i);
+
+            if (saved == null || saved.isBlank()) {
+                continue;
+            }
+
+            try {
+
+                JsonElement json =
+                        JsonParser.parseString(saved);
+
+                ItemStack stack = ItemStack.CODEC.parse(
+                        registries.createSerializationContext(
+                                JsonOps.INSTANCE
+                        ),
+                        json
+                ).getOrThrow();
+
+                if (!(stack.getItem() instanceof BackpackItem)) {
+                    result[i] = stack;
+                }
+
+            } catch (Exception e) {
+
+                throw new IllegalStateException(
+                        "Could not load backpack "
+                                + backpackId
+                                + " slot " + i,
+                        e
+                );
+            }
+        }
+
+        return result;
+    }
+
+    public static void saveInventory(
+            String backpackId,
+            BackpackInventory inventory,
+            HolderLookup.Provider registries
+    ) {
+
+        SavedBackpack backpack = get(backpackId);
+
+        List<String> serialized = new ArrayList<>();
+
+        // Serialize everything before changing saved data.
+        for (int i = 0;
+             i < inventory.getContainerSize();
+             i++) {
+
+            ItemStack stack = inventory.getItem(i);
+
+            if (stack.isEmpty()) {
+                serialized.add("");
+                continue;
+            }
+
+            if (stack.getItem() instanceof BackpackItem) {
+                throw new IllegalStateException(
+                        "Nested backpack detected in slot " + i
+                );
+            }
+
+            try {
+
+                JsonElement json =
+                        ItemStack.CODEC.encodeStart(
+                                registries.createSerializationContext(
+                                        JsonOps.INSTANCE
+                                ),
+                                stack
+                        ).getOrThrow();
+
+                serialized.add(GSON.toJson(json));
+
+            } catch (Exception e) {
+
+                throw new IllegalStateException(
+                        "Could not serialize backpack slot " + i,
+                        e
+                );
+            }
+        }
+
+        // Only replace saved contents after all slots succeed.
+        backpack.items = serialized;
+
+        save();
+    }
+
+    public static BackpackUpgradeData getUpgrades(
+            String backpackId
+    ) {
+
+        SavedBackpack saved = get(backpackId);
+
+        BackpackUpgradeData result =
+                new BackpackUpgradeData();
+
+        for (String id : saved.upgrades) {
+
+            BackpackUpgrade upgrade =
+                    BackpackUpgrade.fromId(id);
+
+            if (upgrade != null) {
+                result.install(upgrade);
+            }
+        }
+
+        if (saved.fluidAmount > 0
+                && saved.fluid != null
+                && !saved.fluid.isBlank()) {
+
+            result.fillFluid(
+                    saved.fluid,
+                    saved.fluidAmount
+            );
+        }
+
+        return result;
     }
 
     public static boolean installUpgrade(
@@ -131,87 +308,25 @@ public final class BackpackStorage {
             BackpackUpgrade upgrade
     ) {
 
-        if (upgrade == null) {
+        BackpackUpgradeData data = getUpgrades(backpackId);
+
+        if (!data.install(upgrade)) {
             return false;
         }
 
-        SavedBackpack backpack = get(backpackId);
+        SavedBackpack saved = get(backpackId);
 
-        BackpackUpgradeData upgradeData =
-                toUpgradeData(backpack);
+        saved.upgrades = new ArrayList<>();
 
-        if (!upgradeData.install(upgrade)) {
-            return false;
+        for (BackpackUpgrade installed : data.getUpgrades()) {
+            saved.upgrades.add(installed.getId());
         }
 
-        updateSavedData(backpack, upgradeData);
+        saved.fluid = data.getStoredFluid();
+        saved.fluidAmount = data.getFluidAmount();
 
         save();
 
         return true;
-    }
-
-    public static BackpackUpgradeData getUpgrades(
-            String backpackId
-    ) {
-
-        return toUpgradeData(
-                get(backpackId)
-        );
-    }
-
-    private static BackpackUpgradeData toUpgradeData(
-            SavedBackpack backpack
-    ) {
-
-        BackpackUpgradeData data =
-                new BackpackUpgradeData();
-
-        if (backpack.upgrades != null) {
-
-            for (String id : backpack.upgrades) {
-
-                BackpackUpgrade upgrade =
-                        BackpackUpgrade.fromId(id);
-
-                if (upgrade != null) {
-                    data.install(upgrade);
-                }
-            }
-        }
-
-        if (backpack.fluidAmount > 0
-                && backpack.fluid != null
-                && !backpack.fluid.isBlank()) {
-
-            data.fillFluid(
-                    backpack.fluid,
-                    backpack.fluidAmount
-            );
-        }
-
-        return data;
-    }
-
-    private static void updateSavedData(
-            SavedBackpack backpack,
-            BackpackUpgradeData data
-    ) {
-
-        backpack.upgrades.clear();
-
-        for (BackpackUpgrade upgrade :
-                data.getUpgrades()) {
-
-            backpack.upgrades.add(
-                    upgrade.getId()
-            );
-        }
-
-        backpack.fluid =
-                data.getStoredFluid();
-
-        backpack.fluidAmount =
-                data.getFluidAmount();
     }
 }

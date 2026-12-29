@@ -123,6 +123,20 @@ public class CPJailMod implements ModInitializer {
     // COMMAND REGISTRATION
     // =====================================
 
+    public static String getLinkedDiscordId(UUID minecraftUUID) {
+
+    String target = minecraftUUID.toString();
+
+    for (Map.Entry<String, String> entry :
+            data.discordLinks.entrySet()) {
+
+        if (target.equals(entry.getValue())) {
+            return entry.getKey();
+        }
+    }
+
+    return null;
+}
     private void registerCommands() {
 
         CommandRegistrationCallback.EVENT.register(
