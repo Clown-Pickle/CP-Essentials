@@ -18,26 +18,38 @@ public class BackpackInventory extends SimpleContainer {
     ) {
         super(size);
 
+        if (backpackId == null || backpackId.isBlank()) {
+            throw new IllegalArgumentException("Invalid backpack ID.");
+        }
+
+        if (size < 1 || size > 54) {
+            throw new IllegalArgumentException("Invalid backpack size.");
+        }
+
+        if (registries == null) {
+            throw new IllegalArgumentException("Missing registries.");
+        }
+
         this.backpackId = backpackId;
         this.registries = registries;
 
-        ItemStack[] saved =
-                BackpackStorage.loadInventory(
-                        backpackId,
-                        size,
-                        registries
-                );
+        try {
+            ItemStack[] saved = BackpackStorage.loadInventory(
+                    backpackId,
+                    size,
+                    registries
+            );
 
-        for (int i = 0; i < size; i++) {
-            setItem(i, saved[i].copy());
+            for (int i = 0; i < size; i++) {
+                setItem(i, saved[i].copy());
+            }
+        } finally {
+            loading = false;
         }
-
-        loading = false;
     }
 
     @Override
     public void setChanged() {
-
         super.setChanged();
 
         if (!loading) {
@@ -46,17 +58,15 @@ public class BackpackInventory extends SimpleContainer {
     }
 
     @Override
-    public boolean canPlaceItem(
-            int slot,
-            ItemStack stack
-    ) {
+    public boolean canPlaceItem(int slot, ItemStack stack) {
+        if (stack.getItem() instanceof BackpackItem) {
+            return false;
+        }
 
-        return !(stack.getItem() instanceof BackpackItem)
-                && super.canPlaceItem(slot, stack);
+        return super.canPlaceItem(slot, stack);
     }
 
     public void saveNow() {
-
         BackpackStorage.saveInventory(
                 backpackId,
                 this,
@@ -67,4 +77,8 @@ public class BackpackInventory extends SimpleContainer {
     public String getBackpackId() {
         return backpackId;
     }
-}A
+
+    public HolderLookup.Provider getRegistries() {
+        return registries;
+    }
+}
