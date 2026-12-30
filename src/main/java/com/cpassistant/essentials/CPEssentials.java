@@ -19,6 +19,7 @@ public class CPEssentials implements ModInitializer {
         TPACommands.register();
         RTPCommands.register();
         BackCommands.register();
+        SpawnCommands.register();
 
         System.out.println(
                 "[CP Essentials] Initialized successfully!"
