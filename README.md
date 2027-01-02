@@ -4,6 +4,12 @@ This mod adds many new features to your Minecraft Server!
 
 (This Mod Was Assisted With By Copilot But Is Checked And Edited By Humans (Me))
 
+Mod Requirements:
+
+Banhammer! By Patbox: https://www.curseforge.com/minecraft/mc-mods/patboxs-banhammer
+
+Luckperms: https://github.com/LuckPerms/LuckPerms
+
 ## Commands
 
 /spawn Takes you to the current world spawn.
